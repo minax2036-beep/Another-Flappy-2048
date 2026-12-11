@@ -2,13 +2,14 @@
 const fs = require('fs');
 const crypto = require('crypto');
 
-const password = process.env.PAK_PASSWORD;
+// GitHub Secretsの前後空白・改行を除去して取得
+const password = (process.env.PAK_PASSWORD || '').trim();
 if (!password) {
   console.error('Error: PAK_PASSWORD is not set.');
   process.exit(1);
 }
 
-// 1. ファイルを読み込み、Base64データURIのマップを作成
+// 1. アセットファイルを読み込み、Base64データURIのマップを作成
 const assets = [
   'clicktostart.png', 'gameover.png', 'ground.png',
   'logo.png', 'playagain.png', 'soundoff.png',
@@ -23,6 +24,8 @@ for (const file of assets) {
     const mime = ext === 'png' ? 'image/png' : 'audio/wav';
     const b64 = fs.readFileSync(file).toString('base64');
     assetMap[file] = `data:${mime};base64,${b64}`;
+  } else {
+    console.warn(`Warning: Asset not found -> ${file}`);
   }
 }
 
@@ -47,11 +50,14 @@ const safeStorage = {
 `;
 js = storageShim + js.replace(/localStorage/g, 'safeStorage');
 
-// index.htmlの外部JS読み込みをインライン化（HTML側の画像参照も念のため置換）
+// index.htmlの外部JS読み込みをインライン化（HTML側の画像参照も置換）
 for (const [filename, dataUri] of Object.entries(assetMap)) {
   html = html.split(filename).join(dataUri);
 }
-html = html.replace(/<script[^>]*src=["']flappy2048\.js["'][^>]*><\/script>/i, `<script>\n${js}\n</script>`);
+html = html.replace(
+  /<script[^>]*src=["']flappy2048\.js["'][^>]*><\/script>/i,
+  `<script>\n${js}\n</script>`
+);
 
 // 3. AES-256-GCM で暗号化
 const salt = crypto.randomBytes(16);
