@@ -1,12 +1,5 @@
 // build_pak.js
 const fs = require('fs');
-const crypto = require('crypto');
-
-const password = (process.env.PAK_PASSWORD || '').trim();
-if (!password) {
-  console.error('Error: PAK_PASSWORD is not set.');
-  process.exit(1);
-}
 
 // 1. アセット読み込み
 const assets = [
@@ -25,7 +18,7 @@ for (const file of assets) {
   }
 }
 
-// 2. HTMLとJSの結合・置換
+// 2. HTMLとJSの結合・アセットパスの置換
 let html = fs.readFileSync('index.html', 'utf8');
 let js = fs.readFileSync('flappy2048.js', 'utf8');
 
@@ -34,6 +27,7 @@ for (const [filename, dataUri] of Object.entries(assetMap)) {
   js = js.split(`'${filename}'`).join(`'${dataUri}'`);
 }
 
+// data: URL環境でのSecurityErrorを防ぐためlocalStorageをメモリ上のダミーに置換
 const storageShim = `
 const _memStorage = {};
 const safeStorage = {
@@ -52,29 +46,7 @@ html = html.replace(
   `<script>\n${js}\n</script>`
 );
 
-// 3. 純JS互換のSHA-256ストリーム暗号で暗号化
-const plainBuf = Buffer.from(html, 'utf8');
-const salt = crypto.randomBytes(16);
-const key = crypto.pbkdf2Sync(password, salt, 10000, 32, 'sha256');
-
-// パスワード検証用ハッシュ (32B)
-const verifier = crypto.createHash('sha256').update(Buffer.concat([key, Buffer.from('verify')])).digest();
-
-// SHA-256カウンターモードで暗号化
-const cipherBuf = Buffer.alloc(plainBuf.length);
-const blocks = Math.ceil(plainBuf.length / 32);
-for (let i = 0; i < blocks; i++) {
-  const ctr = Buffer.alloc(4);
-  ctr.writeUInt32BE(i, 0);
-  const stream = crypto.createHash('sha256').update(Buffer.concat([key, ctr])).digest();
-  for (let j = 0; j < 32 && i * 32 + j < plainBuf.length; j++) {
-    cipherBuf[i * 32 + j] = plainBuf[i * 32 + j] ^ stream[j];
-  }
-}
-
-// フォーマット: [16B: salt] + [32B: verifier] + [暗号文]
-const pakBuffer = Buffer.concat([salt, verifier, cipherBuf]);
-
+// 3. そのまま単一ファイルとして出力（暗号化なし）
 fs.mkdirSync('dist', { recursive: true });
-fs.writeFileSync('dist/min.pak.mod', pakBuffer);
-console.log('Successfully built dist/min.pak.mod (' + pakBuffer.length + ' bytes)');
+fs.writeFileSync('dist/min.pak.mod', html, 'utf8');
+console.log('Successfully built dist/min.pak.mod (' + Buffer.byteLength(html, 'utf8') + ' bytes)');
