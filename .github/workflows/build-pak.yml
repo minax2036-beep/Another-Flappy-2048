@@ -1,0 +1,29 @@
+name: Build Encrypted Game Pak
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Build min.pak.mod
+        env:
+          PAK_PASSWORD: ${{ secrets.PAK_PASSWORD }}
+        run: node build_pak.js
+
+      - name: Upload min.pak.mod artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: game-pak
+          path: dist/min.pak.mod
